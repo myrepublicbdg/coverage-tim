@@ -1,0 +1,41 @@
+{
+  "updatedAt": "2026-12-01T20:43:00.000Z",
+  "totalAreas": 2,
+  "totalPoints": 2,
+  "areas": [
+    {
+      "kota": "Kota Bandung",
+      "kecamatan": "Arcamanik",
+      "kelurahan": "Sukamiskin",
+      "status": "COVERED"
+    },
+    {
+      "kota": "Kota Bandung",
+      "kecamatan": "Kiaracondong",
+      "kelurahan": "Babakansari",
+      "status": "COVERED"
+    }
+  ],
+  "points": [
+    {
+      "name": "Cluster Arcamanik Asri",
+      "kota": "Kota Bandung",
+      "kecamatan": "Arcamanik",
+      "kelurahan": "Sukamiskin",
+      "lat": -6.9147,
+      "lng": 107.6742,
+      "radiusKm": 1.0,
+      "status": "COVERED"
+    },
+    {
+      "name": "Cluster Babakansari Indah",
+      "kota": "Kota Bandung",
+      "kecamatan": "Kiaracondong",
+      "kelurahan": "Babakansari",
+      "lat": -6.9251,
+      "lng": 107.6438,
+      "radiusKm": 1.0,
+      "status": "COVERED"
+    }
+  ]
+}
