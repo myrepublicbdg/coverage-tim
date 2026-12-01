@@ -26,6 +26,17 @@ window.addEventListener('DOMContentLoaded', async () => {
   }
 });
 
+function isWilayahTercover(kab, kec, kel) {
+  if (!kab || !kec || !kel) return false;
+  const key = `${kab.trim().toLowerCase()}|${kec.trim().toLowerCase()}|${kel.trim().toLowerCase()}`;
+  return coveredSet.has(key);
+}
+
+function isKecamatanTercover(kab, kec) {
+  if (!kab || !kec || !wilayahTree[kab] || !wilayahTree[kab][kec]) return false;
+  return wilayahTree[kab][kec].some(kel => isWilayahTercover(kab, kec, kel));
+}
+
 function onKabChange() {
   const kab = document.getElementById('kab').value;
   const kecSelect = document.getElementById('kecamatan');
@@ -40,7 +51,8 @@ function onKabChange() {
     Object.keys(wilayahTree[kab]).sort().forEach(kec => {
       const opt = document.createElement('option');
       opt.value = kec;
-      opt.textContent = kec;
+      const statusKec = isKecamatanTercover(kab, kec) ? 'Tercover' : 'Tidak Tercover';
+      opt.textContent = `${kec} (${statusKec})`;
       kecSelect.appendChild(opt);
     });
   } else {
@@ -60,7 +72,8 @@ function onKecChange() {
     wilayahTree[kab][kec].slice().sort().forEach(kel => {
       const opt = document.createElement('option');
       opt.value = kel;
-      opt.textContent = kel;
+      const statusKel = isWilayahTercover(kab, kec, kel) ? 'Tercover' : 'Tidak Tercover';
+      opt.textContent = `${kel} (${statusKel})`;
       kelSelect.appendChild(opt);
     });
   } else {
@@ -119,7 +132,12 @@ function cariTitikTerdekat(lat, lng, limit = MAX_TITIK_TERDEKAT) {
   for (const pt of titikKoordinat) {
     const jarak = hitungHaversineMeter(lat, lng, pt.lat, pt.lng);
     if (jarak <= RADIUS_MAKSIMAL_METER) {
-      daftarDalamRadius.push({ nama: pt.nama, jarak: Math.round(jarak) });
+      daftarDalamRadius.push({
+        nama: pt.nama,
+        kel: pt.kel || '-',
+        kec: pt.kec || '-',
+        jarak: Math.round(jarak)
+      });
     }
   }
   daftarDalamRadius.sort((a, b) => a.jarak - b.jarak);
@@ -133,26 +151,28 @@ function cekCoverage(e) {
   const kel = document.getElementById('kelurahan').value.trim();
   const lokasiRaw = document.getElementById('lokasi').value.trim();
 
-  const key = `${kab.toLowerCase()}|${kec.toLowerCase()}|${kel.toLowerCase()}`;
-  const isTercoverWilayah = coveredSet.has(key);
+  const isTercoverWilayah = isWilayahTercover(kab, kec, kel);
 
   const coords = lokasiRaw ? ekstrakKoordinat(lokasiRaw) : null;
   const daftarTitik = coords ? cariTitikTerdekat(coords.lat, coords.lng, MAX_TITIK_TERDEKAT) : [];
   const statusRadius = daftarTitik.length > 0;
 
-  const isTercover = isTercoverWilayah || statusRadius;
   const box = document.getElementById('hasilBox');
   box.style.display = 'block';
-  box.className = 'alert ' + (isTercover ? 'alert-success' : 'alert-warn');
+  box.className = 'alert ' + (isTercoverWilayah ? 'alert-success' : 'alert-warn');
 
-  const pesan = isTercover
-    ? `Wilayah <b>Kel. ${kel}, Kec. ${kec} (${kab})</b> sudah <b>TERCOVER</b> jaringan kami.`
-    : `Wilayah <b>Kel. ${kel}, Kec. ${kec} (${kab})</b> saat ini <b>BELUM TERCOVER</b> dalam radius 1 km jaringan kami.`;
+  const labelWilayah = kel && kec && kab
+    ? `Wilayah <b>Kel. ${kel}, Kec. ${kec} (${kab})</b>`
+    : 'Wilayah yang dipilih';
+
+  const pesan = isTercoverWilayah
+    ? `${labelWilayah} sudah <b>TERCOVER</b> jaringan kami.`
+    : `${labelWilayah} saat ini <b>BELUM TERCOVER</b> dalam daftar wilayah tercover kami.`;
 
   let infoTitik = '';
   if (statusRadius) {
     const listHtml = daftarTitik
-      .map((item, idx) => `<li>${idx + 1}. <b>${item.nama}</b> (±${item.jarak} m)</li>`)
+      .map(item => `<li><b>${item.nama}</b> — Kel. ${item.kel}, Kec. ${item.kec} (±${item.jarak} m)</li>`)
       .join('');
     infoTitik = `
       <div class="badge-titik">
@@ -163,5 +183,5 @@ function cekCoverage(e) {
     infoTitik = `<div class="badge-titik">📍 Tidak ditemukan titik jaringan dalam radius 1 km dari koordinat tersebut.</div>`;
   }
 
-  box.innerHTML = `${isTercover ? '✅' : '⚠️'} <b>Hasil Pengecekan:</b><br>${pesan}${infoTitik}`;
+  box.innerHTML = `${isTercoverWilayah ? '✅' : '⚠️'} <b>Hasil Pengecekan:</b><br>${pesan}${infoTitik}`;
 }
