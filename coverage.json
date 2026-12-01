@@ -1,79 +1,84 @@
 const fs = require('fs');
 const path = require('path');
 
-// Contoh data sumber (bisa diganti hasil parse CSV / Google Sheets export / KML)
-const rawClusters = [
-  {
-    kota: 'Kota Bandung',
-    kecamatan: 'Arcamanik',
-    kelurahan: 'Sukamiskin',
-    cluster: 'Cluster Arcamanik Asri',
-    lat: -6.9147,
-    lng: 107.6742,
-    radiusKm: 1.0,
-    status: 'COVERED'
-  },
-  {
-    kota: 'Kota Bandung',
-    kecamatan: 'Kiaracondong',
-    kelurahan: 'Babakansari',
-    cluster: 'Cluster Babakansari Indah',
-    lat: -6.9251,
-    lng: 107.6438,
-    radiusKm: 1.0,
-    status: 'COVERED'
-  }
-];
+function parseCsvLine(line) {
+  const result = [];
+  let current = '';
+  let inQuotes = false;
 
-function buildCoverageJson(items) {
-  const wilayahSet = new Set();
-  const points = [];
-
-  for (const item of items) {
-    const kota = (item.kota || '').trim();
-    const kecamatan = (item.kecamatan || '').trim();
-    const kelurahan = (item.kelurahan || '').trim();
-    const cluster = (item.cluster || '').trim();
-
-    if (kota && kecamatan && kelurahan) {
-      wilayahSet.add(`${kota}|${kecamatan}|${kelurahan}`);
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      inQuotes = !inQuotes;
+    } else if (ch === ',' && !inQuotes) {
+      result.push(current.trim());
+      current = '';
+    } else {
+      current += ch;
     }
+  }
+  result.push(current.trim());
+  return result;
+}
 
-    const lat = Number(item.lat);
-    const lng = Number(item.lng);
-    if (!Number.isNaN(lat) && !Number.isNaN(lng)) {
-      points.push({
-        name: cluster || kelurahan || kecamatan || 'Titik Coverage',
-        kota,
-        kecamatan,
-        kelurahan,
-        lat,
-        lng,
-        radiusKm: Number(item.radiusKm) || 1.0,
-        status: item.status || 'COVERED'
-      });
+const csvPath = path.join(__dirname, 'coverage-source.csv');
+const rawText = fs.readFileSync(csvPath, 'utf8').trim();
+const [headerLine, ...lines] = rawText.split(/\r?\n/);
+const headers = parseCsvLine(headerLine).map((h) => h.toLowerCase());
+
+const areasMap = new Map();
+const points = [];
+
+for (const line of lines) {
+  if (!line.trim()) continue;
+  const cols = parseCsvLine(line);
+  const row = Object.fromEntries(headers.map((h, idx) => [h, cols[idx] ?? '']));
+
+  const kota = row.kota || '';
+  const kecamatan = row.kecamatan || '';
+  const kelurahan = row.kelurahan || '';
+  const cluster = row.cluster || row.nama || '';
+  const lat = parseFloat(row.lat);
+  const lng = parseFloat(row.lng);
+  const radiusKm = parseFloat(row.radius_km || row.radiuskm || '1') || 1;
+  const status = (row.status || 'COVERED').toUpperCase();
+
+  if (kota || kecamatan || kelurahan) {
+    const areaKey = `${kota}|${kecamatan}|${kelurahan}`;
+    if (!areasMap.has(areaKey)) {
+      areasMap.set(areaKey, { kota, kecamatan, kelurahan, status });
     }
   }
 
-  const areas = Array.from(wilayahSet).map((key) => {
-    const [kota, kecamatan, kelurahan] = key.split('|');
-    return { kota, kecamatan, kelurahan, status: 'COVERED' };
-  });
-
-  return {
-    updatedAt: new Date().toISOString(),
-    totalAreas: areas.length,
-    totalPoints: points.length,
-    areas,
-    points
-  };
+  if (!Number.isNaN(lat) && !Number.isNaN(lng)) {
+    points.push({
+      name: cluster || kelurahan || kecamatan,
+      kota,
+      kecamatan,
+      kelurahan,
+      lat,
+      lng,
+      radiusKm,
+      status
+    });
+  }
 }
 
 const outputDir = path.join(__dirname, 'data');
-const outputPath = path.join(outputDir, 'coverage.json');
-
 fs.mkdirSync(outputDir, { recursive: true });
-const payload = buildCoverageJson(rawClusters);
-fs.writeFileSync(outputPath, JSON.stringify(payload, null, 2), 'utf8');
 
-console.log(`Berhasil membuat ${outputPath} (${payload.totalAreas} wilayah, ${payload.totalPoints} titik).`);
+const outputData = {
+  updatedAt: new Date().toISOString(),
+  totalAreas: areasMap.size,
+  totalPoints: points.length,
+  areas: Array.from(areasMap.values()),
+  points
+};
+
+fs.writeFileSync(
+  path.join(outputDir, 'coverage.json'),
+  JSON.stringify(outputData, null, 2),
+  'utf8'
+);
+
+console.log('Selesai generate data/coverage.json');
